@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Operations Performance Dashboard · Anthony S. Moore Jr.</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #F4F3EF;
+    --surface: #FFFFFF;
+    --surface2: #F8F7F3;
+    --border: rgba(0,0,0,0.08);
+    --text: #1A1A1A;
+    --text2: #6B6B6B;
+    --text3: #9B9B9B;
+    --teal: #0F6E56;
+    --teal-l: #E1F5EE;
+    --teal-m: #1D9E75;
+    --coral: #993C1D;
+    --coral-l: #FAECE7;
+    --coral-m: #D85A30;
+    --amber: #854F0B;
+    --amber-l: #FAEEDA;
+    --amber-m: #BA7517;
+    --blue: #185FA5;
+    --blue-l: #E6F1FB;
+    --blue-m: #378ADD;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+  }
+
+  /* ── HEADER ── */
+  .header {
+    background: var(--text);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .header-left h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 0.02em;
+  }
+  .header-left p {
+    font-size: 12px;
+    color: rgba(255,255,255,0.45);
+    margin-top: 2px;
+    font-family: 'DM Mono', monospace;
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .period-selector {
+    display: flex;
+    background: rgba(255,255,255,0.1);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .period-btn {
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.5);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 12px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .period-btn.active {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    font-weight: 500;
+  }
+  .last-updated {
+    font-size: 11px;
+    color: rgba(255,255,255,0.35);
+    font-family: 'DM Mono', monospace;
+  }
+
+  /* ── LAYOUT ── */
+  .dashboard {
+    padding: 24px 32px;
+    max-width: 1400px;
+    margin: 0 auto;
+  }
+
+  /* ── FILTER BAR ── */
+  .filter-bar {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .filter-label {
+    font-size: 12px;
+    color: var(--text3);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-right: 4px;
+  }
+  .filter-chip {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 5px 14px;
+    font-size: 12px;
+    color: var(--text2);
+    cursor: pointer;
+    transition: all 0.15s;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .filter-chip:hover, .filter-chip.active {
+    background: var(--text);
+    color: #fff;
+    border-color: var(--text);
+  }
+
+  /* ── KPI CARDS ── */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+  }
+  .kpi-card.teal::before { background: var(--teal-m); }
+  .kpi-card.coral::before { background: var(--coral-m); }
+  .kpi-card.amber::before { background: var(--amber-m); }
+  .kpi-card.blue::before { background: var(--blue-m); }
+  .kpi-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text3);
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  .kpi-value {
+    font-size: 30px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 10px;
+    font-family: 'DM Mono', monospace;
+  }
+  .kpi-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+  .kpi-delta.up { background: var(--teal-l); color: var(--teal); }
+  .kpi-delta.down { background: var(--coral-l); color: var(--coral); }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 6px;
+  }
+  .kpi-sparkline {
+    margin-top: 14px;
+    height: 36px;
+  }
+
+  /* ── MAIN GRID ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .card {
+    background: var(--surface);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.01em;
+  }
+  .card-subtitle {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 2px;
+  }
+  .card-badge {
+    font-size: 10px;
+    font-weight: 500;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--teal-l);
+    color: var(--teal);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── BOTTOM GRID ── */
+  .bottom-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 14px;
+  }
+
+  /* ── TABLE ── */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .data-table th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--text3);
+    font-size: 10px;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    padding: 0 0 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .data-table td {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-size: 12px;
+  }
+  .data-table tr:last-child td { border-bottom: none; }
+  .status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .status-pill.resolved { background: var(--teal-l); color: var(--teal); }
+  .status-pill.pending  { background: var(--amber-l); color: var(--amber); }
+  .status-pill.escalated { background: var(--coral-l); color: var(--coral); }
+
+  /* ── DONUT LEGEND ── */
+  .legend {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+  .legend-left { display: flex; align-items: center; color: var(--text2); }
+  .legend-val { font-weight: 500; color: var(--text); font-family: 'DM Mono', monospace; font-size: 12px; }
+
+  /* ── PROGRESS BARS ── */
+  .progress-list { display: flex; flex-direction: column; gap: 14px; }
+  .progress-item {}
+  .progress-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 5px;
+  }
+  .progress-name { font-size: 12px; color: var(--text2); }
+  .progress-val { font-size: 12px; font-weight: 500; font-family: 'DM Mono', monospace; color: var(--text); }
+  .progress-track {
+    height: 5px;
+    background: var(--bg);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 1s ease;
+  }
+
+  /* ── WATERFALL ANNOTATION ── */
+  .annotation-box {
+    background: var(--surface2);
+    border-left: 3px solid var(--teal-m);
+    border-radius: 0 6px 6px 0;
+    padding: 10px 14px;
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--text2);
+    line-height: 1.5;
+  }
+  .annotation-box strong { color: var(--text); }
+
+  /* ── FOOTER ── */
+  .footer {
+    padding: 14px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--border);
+    margin-top: 8px;
+  }
+  .footer p { font-size: 11px; color: var(--text3); font-family: 'DM Mono', monospace; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>Operations Performance Dashboard</h1>
+    <p>Dispatch & Reporting Operations · Workflow Analytics</p>
+  </div>
+  <div class="header-right">
+    <div class="period-selector">
+      <button class="period-btn" onclick="setPeriod('7d',this)">7D</button>
+      <button class="period-btn active" onclick="setPeriod('30d',this)">30D</button>
+      <button class="period-btn" onclick="setPeriod('90d',this)">90D</button>
+      <button class="period-btn" onclick="setPeriod('ytd',this)">YTD</button>
+    </div>
+    <span class="last-updated">Updated: May 20, 2026 · 09:14 AM</span>
+  </div>
+</div>
+
+<div class="dashboard">
+
+  <!-- Filter Bar -->
+  <div class="filter-bar">
+    <span class="filter-label">Region</span>
+    <button class="filter-chip active" onclick="toggleChip(this)">All regions</button>
+    <button class="filter-chip" onclick="toggleChip(this)">Brooklyn</button>
+    <button class="filter-chip" onclick="toggleChip(this)">Queens</button>
+    <button class="filter-chip" onclick="toggleChip(this)">Staten Island</button>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card teal">
+      <div class="kpi-label">Reports Completed</div>
+      <div class="kpi-value">1,847</div>
+      <div class="kpi-delta up">↑ 18.4% vs prior period</div>
+      <div class="kpi-sub">Target: 1,600 · Exceeded by 247</div>
+      <div class="kpi-sparkline"><canvas id="spark1" height="36"></canvas></div>
+    </div>
+    <div class="kpi-card blue">
+      <div class="kpi-label">Avg. Cycle Time</div>
+      <div class="kpi-value">2.1h</div>
+      <div class="kpi-delta up">↓ 62% vs baseline</div>
+      <div class="kpi-sub">Baseline: 5.5h · Post-redesign</div>
+      <div class="kpi-sparkline"><canvas id="spark2" height="36"></canvas></div>
+    </div>
+    <div class="kpi-card amber">
+      <div class="kpi-label">Data Accuracy Rate</div>
+      <div class="kpi-value">98.7%</div>
+      <div class="kpi-delta up">↑ 4.1 pts vs prior period</div>
+      <div class="kpi-sub">Errors requiring rework: 24</div>
+      <div class="kpi-sparkline"><canvas id="spark3" height="36"></canvas></div>
+    </div>
+    <div class="kpi-card coral">
+      <div class="kpi-label">Escalations</div>
+      <div class="kpi-value">31</div>
+      <div class="kpi-delta down">↑ 3 vs prior period</div>
+      <div class="kpi-sub">Resolution avg: 4.2h</div>
+      <div class="kpi-sparkline"><canvas id="spark4" height="36"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Main Charts Row -->
+  <div class="main-grid">
+    <!-- Cycle Time Trend -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Reporting Cycle Time — Before vs. After Redesign</div>
+          <div class="card-subtitle">Average hours per completed report cycle · monthly view</div>
+        </div>
+        <span class="card-badge">62% improvement</span>
+      </div>
+      <div style="position:relative;height:220px;">
+        <canvas id="cycleChart" role="img" aria-label="Line chart showing reporting cycle time dropping from 5.5 hours to 2.1 hours after workflow redesign">Average hours per cycle before and after workflow redesign.</canvas>
+      </div>
+      <div class="annotation-box">
+        <strong>Workflow redesign implemented Oct 2025</strong> — standardized intake templates, structured review checklists, and single-tier approval process reduced average cycle time from <strong>5.5h → 2.1h</strong>, a 62% reduction.
+      </div>
+    </div>
+
+    <!-- Report Volume Donut -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Report Volume by Type</div>
+          <div class="card-subtitle">Current 30-day period</div>
+        </div>
+      </div>
+      <div style="position:relative;height:160px;max-width:160px;margin:0 auto;">
+        <canvas id="donutChart" role="img" aria-label="Donut chart showing distribution of report types: Operational 42%, Incident 28%, Compliance 18%, Executive 12%">Report types: Operational 42%, Incident 28%, Compliance 18%, Executive 12%.</canvas>
+      </div>
+      <div class="legend">
+        <div class="legend-item">
+          <div class="legend-left"><div class="legend-dot" style="background:#1D9E75"></div>Operational</div>
+          <span class="legend-val">42% · 776</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-left"><div class="legend-dot" style="background:#378ADD"></div>Incident</div>
+          <span class="legend-val">28% · 517</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-left"><div class="legend-dot" style="background:#BA7517"></div>Resource Coordination</div>
+          <span class="legend-val">18% · 332</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-left"><div class="legend-dot" style="background:#D85A30"></div>Executive</div>
+          <span class="legend-val">12% · 222</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Row -->
+  <div class="bottom-grid">
+
+    <!-- Accuracy by Dept -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Accuracy Rate by Department</div>
+          <div class="card-subtitle">% reports with zero rework required</div>
+        </div>
+      </div>
+      <div class="progress-list">
+        <div class="progress-item">
+          <div class="progress-row"><span class="progress-name">Customer Service</span><span class="progress-val">98.7%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:98.7%;background:#1D9E75;"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-row"><span class="progress-name">Field Operations</span><span class="progress-val">98.9%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:98.9%;background:#1D9E75;"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-row"><span class="progress-name">Dispatch Ctrl</span><span class="progress-val">99.4%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:99.4%;background:#1D9E75;"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-row"><span class="progress-name">CMS Operations</span><span class="progress-val">97.1%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:97.1%;background:#BA7517;"></div></div>
+        </div>
+        <div class="progress-item">
+          <div class="progress-row"><span class="progress-name">Resource Coordination</span><span class="progress-val">95.7%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:95.7%;background:#BA7517;"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Recent Escalations Table -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Recent Escalations</div>
+          <div class="card-subtitle">Last 7 days · high-priority</div>
+        </div>
+      </div>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Type</th>
+            <th>Hours</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)">#4821</td>
+            <td>Count discrepancy</td>
+            <td style="font-family:'DM Mono',monospace">1.8h</td>
+            <td><span class="status-pill resolved">Resolved</span></td>
+          </tr>
+          <tr>
+            <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)">#4819</td>
+            <td>Data mismatch</td>
+            <td style="font-family:'DM Mono',monospace">3.2h</td>
+            <td><span class="status-pill resolved">Resolved</span></td>
+          </tr>
+          <tr>
+            <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)">#4817</td>
+            <td>Approval timeout</td>
+            <td style="font-family:'DM Mono',monospace">6.1h</td>
+            <td><span class="status-pill escalated">Escalated</span></td>
+          </tr>
+          <tr>
+            <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)">#4814</td>
+            <td>Missing input</td>
+            <td style="font-family:'DM Mono',monospace">2.4h</td>
+            <td><span class="status-pill pending">Pending</span></td>
+          </tr>
+          <tr>
+            <td style="font-family:'DM Mono',monospace;font-size:11px;color:var(--text3)">#4810</td>
+            <td>System lag</td>
+            <td style="font-family:'DM Mono',monospace">4.7h</td>
+            <td><span class="status-pill resolved">Resolved</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Weekly Volume Bar -->
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <div class="card-title">Weekly Report Volume</div>
+          <div class="card-subtitle">Reports completed per week · rolling 8 weeks</div>
+        </div>
+      </div>
+      <div style="position:relative;height:200px;">
+        <canvas id="barChart" role="img" aria-label="Bar chart of weekly report volume over 8 weeks showing steady increase">Weekly report volume trending upward over 8 weeks.</canvas>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="footer">
+  <p>Anthony S. Moore Jr. · Operations Analytics · amoorejr1210@gmail.com</p>
+  <p>All data is simulated for portfolio demonstration purposes · Modeled on real workflow improvement methodology</p>
+</div>
+
+<script>
+function toggleChip(el) {
+  document.querySelectorAll('.filter-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+}
+
+function setPeriod(period, el) {
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+}
+
+const sparkOpts = (color) => ({
+  type: 'line',
+  data: {
+    labels: Array(12).fill(''),
+    datasets: [{
+      data: Array.from({length:12}, (_,i) => Math.round(50 + Math.sin(i*0.7)*20 + Math.random()*15)),
+      borderColor: color,
+      borderWidth: 1.5,
+      pointRadius: 0,
+      fill: false,
+      tension: 0.4
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+    scales: { x: { display: false }, y: { display: false } },
+    animation: { duration: 800 }
+  }
+});
+
+new Chart(document.getElementById('spark1'), sparkOpts('#1D9E75'));
+new Chart(document.getElementById('spark2'), sparkOpts('#378ADD'));
+new Chart(document.getElementById('spark3'), sparkOpts('#BA7517'));
+new Chart(document.getElementById('spark4'), sparkOpts('#D85A30'));
+
+const months = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr'];
+const before = [5.4, 5.6, 5.3, 5.7, 5.5, 5.4, 5.6, null, null, null, null, null, null];
+const after =  [null, null, null, null, null, null, 5.6, 4.1, 3.2, 2.8, 2.4, 2.2, 2.1];
+
+new Chart(document.getElementById('cycleChart'), {
+  type: 'line',
+  data: {
+    labels: months,
+    datasets: [
+      {
+        label: 'Before redesign',
+        data: before,
+        borderColor: '#D85A30',
+        backgroundColor: 'rgba(216,90,48,0.06)',
+        borderWidth: 2,
+        pointRadius: 4,
+        pointBackgroundColor: '#D85A30',
+        fill: true,
+        tension: 0.3,
+        spanGaps: false
+      },
+      {
+        label: 'After redesign',
+        data: after,
+        borderColor: '#1D9E75',
+        backgroundColor: 'rgba(29,158,117,0.06)',
+        borderWidth: 2,
+        pointRadius: 4,
+        pointBackgroundColor: '#1D9E75',
+        fill: true,
+        tension: 0.3,
+        spanGaps: false
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y}h`
+        }
+      }
+    },
+    scales: {
+      x: {
+        grid: { color: 'rgba(0,0,0,0.04)' },
+        ticks: { font: { family: 'DM Mono', size: 10 }, color: '#9B9B9B' }
+      },
+      y: {
+        min: 1, max: 7,
+        grid: { color: 'rgba(0,0,0,0.04)' },
+        ticks: {
+          font: { family: 'DM Mono', size: 10 },
+          color: '#9B9B9B',
+          callback: v => v + 'h'
+        }
+      }
+    },
+    animation: { duration: 1000 }
+  }
+});
+
+new Chart(document.getElementById('donutChart'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Operational', 'Incident', 'Compliance', 'Executive'],
+    datasets: [{
+      data: [42, 28, 18, 12],
+      backgroundColor: ['#1D9E75','#378ADD','#BA7517','#D85A30'],
+      borderWidth: 0,
+      hoverOffset: 4
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    cutout: '68%',
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed}%` } }
+    },
+    animation: { duration: 900 }
+  }
+});
+
+new Chart(document.getElementById('barChart'), {
+  type: 'bar',
+  data: {
+    labels: ['Wk 1','Wk 2','Wk 3','Wk 4','Wk 5','Wk 6','Wk 7','Wk 8'],
+    datasets: [{
+      label: 'Reports',
+      data: [381, 398, 412, 406, 441, 458, 462, 469],
+      backgroundColor: (ctx) => {
+        const v = ctx.raw;
+        if (v >= 455) return '#1D9E75';
+        if (v >= 420) return '#378ADD';
+        return '#D3D1C7';
+      },
+      borderRadius: 4,
+      borderSkipped: false
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y} reports` } }
+    },
+    scales: {
+      x: {
+        grid: { display: false },
+        ticks: { font: { family: 'DM Mono', size: 10 }, color: '#9B9B9B' }
+      },
+      y: {
+        min: 340,
+        grid: { color: 'rgba(0,0,0,0.04)' },
+        ticks: { font: { family: 'DM Mono', size: 10 }, color: '#9B9B9B' }
+      }
+    },
+    animation: { duration: 900 }
+  }
+});
+</script>
+</body>
+</html>
